@@ -694,31 +694,29 @@ class ProductController extends Controller
         // Fecha límite = últimos 15 días
         $fechaLimite = date('Y-d-m 00:00:00', strtotime('-15 days'));
 
-        $row = \DB::connection('sqlsrv')->table('PEDDET')
+        // Stock del sistema por almacén: 01 = SJM, 04 = Punta Hermosa
+        $stocks = Stock::where('STCODIGO', $codigo)
+                       ->whereIn('STALMA', ['01', '04'])
+                       ->get()
+                       ->keyBy('STALMA');
+
+        $stock01 = (float) ($stocks->get('01')->STSKDIS ?? 0);
+        $stock04 = (float) ($stocks->get('04')->STSKDIS ?? 0);
+
+        // Demanda: cantidad pedida en pedidos AUTORIZADO de los últimos 15 días
+        $demanda = (float) \DB::connection('sqlsrv')->table('PEDDET')
             ->join('PEDCAB', 'PEDCAB.CFNUMPED', '=', 'PEDDET.DFNUMPED')
-            ->leftJoin('STKART as stk01', function ($join) use ($codigo) {
-                $join->on('PEDDET.DFCODIGO', '=', 'stk01.STCODIGO')
-                     ->where('stk01.STALMA', '=', '01');
-            })
             ->where('PEDDET.DFCODIGO', $codigo)
             ->where('PEDCAB.CFFECDOC', '>=', $fechaLimite)
             ->where('PEDCAB.CFCOTIZA', 'AUTORIZADO')
-            ->select(
-                \DB::raw('ISNULL(stk01.STSKDIS, 0) as stock_01'),
-                \DB::raw('SUM(PEDDET.DFCANTID) as demanda')
-            )
-            ->groupBy('stk01.STSKDIS')
-            ->first();
-
-        // Si no hay registros, asignar valores iniciales
-        $stock01  = $row->stock_01  ?? 0;
-        $demanda  = $row->demanda   ?? 0;
+            ->sum('PEDDET.DFCANTID');
 
         // stock_venta no puede ser menor a 0
         $stockVenta = max($stock01 - $demanda, 0);
 
         return response()->json([
             'stock_01'     => $stock01,
+            'stock_04'     => $stock04,
             'demanda'      => $demanda,
             'stock_venta'  => $stockVenta,
         ]);

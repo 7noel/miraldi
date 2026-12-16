@@ -688,41 +688,20 @@ $(document).ready(function () {
                 $('#txtPrecio').val((($p.price.PRE_ACT*118)/100).toFixed(6))
                 $('#txtDscto2').val(window.descuento2)
                 $('#txtCantidad').val(1)
-                stock01 = 0;
+                // Stocks del payload del autocomplete: solo para clasificar la fila en addRowProduct2()
+                let stock01 = 0;
+                let stock04 = 0;
 
                 if ($p.stocks && $p.stocks.length > 0) {
                     $p.stocks.forEach(s => {
                         if (s.STALMA == "01") stock01 = parseFloat(s.STSKDIS*1) || 0;
+                        if (s.STALMA == "04") stock04 = parseFloat(s.STSKDIS*1) || 0;
                     });
                 }
                 window.lastStock01 = stock01;
-                // if ($p.stock.hasOwnProperty('STSKDIS') && $p.stock.STSKDIS != null) {
-                //     stk = ($p.stock.STSKDIS*1).toFixed(0)
-                // }
-                // $('#alert-stock').text(`Stock: ${stk} ${$p.AUNIDAD}`)
-                // if (stk > 0) {
-                //     $('#alert-stock').addClass(`badge-info`)
-                //     $('#alert-stock').removeClass(`badge-danger`)
-                // } else {
-                //     $('#alert-stock').removeClass(`badge-info`)
-                //     $('#alert-stock').addClass(`badge-danger`)
-                // }
-                $('#alert-stock').text(`Stk SJM: ${stock01} ${$p.AUNIDAD}`)
-
-                if (stock01 > 0) {
-                    $('#alert-stock').removeClass('badge-danger').addClass('badge-info')
-                } else {
-                    $('#alert-stock').removeClass('badge-info').addClass('badge-danger')
-                }
-
-                $.get(`/stock-venta/${$p.ACODIGO}`, function(res) {
-                    $('#alert-stock-venta').text(`Stk Venta: ${res.stock_venta} ${$p.AUNIDAD}`);
-
-                    // Si quieres poner color:
-                    $('#alert-stock-venta')
-                        .removeClass('badge-danger badge-warning badge-info')
-                        .addClass(res.stock_venta > 0 ? 'badge-info' : 'badge-danger');
-                });
+                window.lastStock04 = stock04;
+                // Pinta los 3 badges juntos con una sola petición
+                loadStockBadges($p.ACODIGO, $p.AUNIDAD)
 
                 setTimeout(function() { // El retardo es necesario para los moviles
                     $('#txtCantidad').focus()
@@ -955,6 +934,58 @@ function existCodeInList(code) {
     return existe_codigo
 }
 
+// Pinta los 3 badges de stock (SJM, PH y Venta) al mismo tiempo
+function paintStockBadges(stock01, stock04, stockVenta, unidad) {
+    $('#alert-stock').text(`Stk SJM: ${stock01} ${unidad}`)
+    if (stock01 > 0) {
+        $('#alert-stock').removeClass('badge-danger').addClass('badge-info')
+    } else {
+        $('#alert-stock').removeClass('badge-info').addClass('badge-danger')
+    }
+
+    $('#alert-stock-ph').text(`Stk PH: ${stock04} ${unidad}`)
+    if (stock04 > 0) {
+        $('#alert-stock-ph').removeClass('badge-danger').addClass('badge-info')
+    } else {
+        $('#alert-stock-ph').removeClass('badge-info').addClass('badge-danger')
+    }
+
+    $('#alert-stock-venta').text(`Stk Venta: ${stockVenta} ${unidad}`)
+    if (stockVenta > 0) {
+        $('#alert-stock-venta').removeClass('badge-danger').addClass('badge-info')
+    } else {
+        $('#alert-stock-venta').removeClass('badge-info').addClass('badge-danger')
+    }
+
+    $('#alert-stock, #alert-stock-ph, #alert-stock-venta').removeClass('d-none')
+}
+
+// Oculta los badges y consulta en una sola petición el stock SJM, PH y de venta
+function loadStockBadges(codigo, unidad) {
+    clearStockBadges()
+    // Token para descartar respuestas de una búsqueda anterior
+    window.stockBadgesToken = (window.stockBadgesToken || 0) + 1
+    let token = window.stockBadgesToken
+
+    $.get(`/stock-venta/${encodeURIComponent(codigo)}`, function(res) {
+        if (token !== window.stockBadgesToken) return
+        paintStockBadges(res.stock_01, res.stock_04, res.stock_venta, unidad)
+    })
+}
+
+// Limpia y oculta los badges de stock del modal
+function clearStockBadges() {
+    $('#alert-stock-venta').removeClass('badge-danger badge-warning badge-info').addClass('badge-info')
+    $('#alert-stock-venta').text("")
+    $('#alert-stock').addClass("badge-info")
+    $('#alert-stock').removeClass("badge-danger")
+    $('#alert-stock').text("")
+    $('#alert-stock-ph').addClass("badge-info")
+    $('#alert-stock-ph').removeClass("badge-danger")
+    $('#alert-stock-ph').text("")
+    $('#alert-stock, #alert-stock-ph, #alert-stock-venta').addClass('d-none')
+}
+
 function clearModalProduct() {
     $('#txtProducto').addClass("form-control")
     $('#txtProducto').removeClass("form-control-plaintext")
@@ -971,10 +1002,7 @@ function clearModalProduct() {
     $('#txtTotal').val("0.00")
     $('#label-cantidad').text('')
 
-    $('#alert-stock-venta').text("")
-    $('#alert-stock').addClass("badge-info")
-    $('#alert-stock').removeClass("badge-danger")
-    $('#alert-stock').text("")
+    clearStockBadges()
     items = $('#items').val()
     max = 50
     $('#alert-items').text(`Items registrados: ${items}`)
@@ -1017,6 +1045,10 @@ function editModalProduct() {
     $('#txtPriceItem').val(window.el.find('.txtPriceItem').text())
     $('#spanPriceItem').text(window.el.find('.txtPriceItem').text())
     $('#label-cantidad').text(window.el.find('.unitId').val())
+
+    // Stock del producto en edición (SJM, PH y Stk Venta) en una sola petición
+    loadStockBadges($('#txtCodigo').text(), $('#unitId').val())
+
     $('#exampleModalx').modal('show')
 }
 
