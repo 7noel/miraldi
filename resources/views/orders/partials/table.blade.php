@@ -70,7 +70,15 @@
 				<a href="#" class="btn btn-outline-info btn-sm" title="PDF Nota Original">{!! $icons['pdf'] !!}</a>
 				@endif
 				<a href="{{ route( 'orders.get_invoices' , $model->CFNUMPED ) }}" class="btn btn-outline-secondary btn-sm" title="Ver Comprobantes"><i class="fas fa-file-invoice-dollar"></i></a>
-				@if(($model->CFCOTIZA=='EMITIDO' and !$is_activated) or (($model->CFCOTIZA=='AUTORIZADO' or $is_activated) and in_array(\Auth::user()->role_id, [1, 4])))
+				@php
+					// Solo son editables los pedidos EMITIDO (todos, mientras no estén activados)
+					// y AUTORIZADO (solo administrador y facturador).
+					// ATENDIDO, PARCIAL, ANULADO y RECHAZADO solo se pueden ver.
+					$puede_editar = in_array($model->CFCOTIZA, ['EMITIDO', 'AUTORIZADO'])
+						&& (($model->CFCOTIZA == 'EMITIDO' && !$is_activated)
+							|| (($model->CFCOTIZA == 'AUTORIZADO' || $is_activated) && in_array(\Auth::user()->role_id, [1, 4])));
+				@endphp
+				@if($puede_editar)
 				<a href="{{ route( 'orders.edit' , $model) }}" class="btn btn-outline-primary btn-sm" title="Editar">{!! $icons['edit'] !!}</a>
 				{{--<a href="#" class="btn-anular btn btn-outline-danger btn-sm" title="Eliminar">{!! $icons['remove'] !!}</a>--}}
 				@else

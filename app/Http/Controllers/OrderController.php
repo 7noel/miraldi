@@ -161,6 +161,10 @@ class OrderController extends Controller
     public function edit($id)
     {
         $model = Order::findOrFail($id);
+        // ATENDIDO / PARCIAL / ANULADO / RECHAZADO solo son de lectura
+        if (!in_array($model->CFCOTIZA, ['EMITIDO', 'AUTORIZADO'])) {
+            return redirect()->route('orders.show', $model->CFNUMPED);
+        }
         $conditions = Condition::all()->pluck('DES_FP', 'COD_FP')->toArray();
         if (\Auth::user()->role_id == 2) {
             $sellers = Seller::where('COD_VEN', \Auth::user()->seller_code)->pluck('DES_VEN', 'COD_VEN')->toArray();
@@ -182,9 +186,9 @@ class OrderController extends Controller
         }
 
         $action = 'edit';
-        // Solo mostrar información de stock/compras cuando el pedido está AUTORIZADO o PARCIAL
+        // Solo mostrar información de stock/compras cuando el pedido está AUTORIZADO
         $viewData = compact('model', 'conditions', 'sellers', 'bloquea_original', 'graba_original', 'action');
-        if (in_array($model->CFCOTIZA, ['AUTORIZADO', 'PARCIAL'])) {
+        if ($model->CFCOTIZA == 'AUTORIZADO') {
             $viewData['stockInfo'] = $this->getStockComprasInfo($model);
         }
         return view('partials.edit', $viewData);
@@ -199,6 +203,17 @@ class OrderController extends Controller
      */
     public function update(Request $request, $id)
     {
+        // El estado se valida contra la base de datos: ATENDIDO / PARCIAL / ANULADO / RECHAZADO solo son de lectura
+        $order = Order::find($id);
+        if ($order && !in_array($order->CFCOTIZA, ['EMITIDO', 'AUTORIZADO'])) {
+            if (request()->ajax()) {
+                return response()->json([
+                    'id' => $id,
+                    'message' => 'El pedido está ' . $order->CFCOTIZA . ' y ya no se puede editar.',
+                ], 403);
+            }
+            return redirect()->route('orders.show', $id);
+        }
         $data = request()->all();
         $data['CFNUMPED'] = $id;
         $status_before = $data['CFCOTIZA'];
